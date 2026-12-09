@@ -25,7 +25,7 @@ LLAMA_TAG = "b13075"      # как в базовом образе организ
 EPOCHS = 2
 LR = 2e-4
 LORA_R, LORA_ALPHA, LORA_DROPOUT = 16, 32, 0.05
-MICRO_BATCH, GRAD_ACCUM = 8, 2
+MICRO_BATCH, GRAD_ACCUM = 2, 8   # словарь Qwen ~250k: логиты батча 8 не влезают в T4
 MAX_LEN = 1024
 PRECISION = "fp16"        # T4 не умеет bf16; при NaN ноутбук сам перезапустит обучение в fp32
 SEED = 42
@@ -38,7 +38,12 @@ QUANTS = ["Q8_0", "Q4_K_M"]
 CPU_EVAL_CSV = "data/check.csv"
 
 # %%
-import subprocess, sys
+import os, subprocess, sys
+# transformers 5 тянет пакет kernels и подменяет слои Qwen3.5 на Triton-ядра с Hub.
+# На T4 они компилируются минутами на каждой новой длине батча — обучение стоит на CPU.
+# Чистый PyTorch-путь на GPU быстрее и предсказуемее. Ставить до импорта transformers.
+os.environ["USE_HUB_KERNELS"] = "0"
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 def sh(cmd: str) -> None:
     print("$", cmd, flush=True)
@@ -215,7 +220,7 @@ def train(precision):
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
                 scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True); sched.step()
                 step += 1
-                if step % 20 == 0 or step == steps:
+                if step % 10 == 0 or step == steps or step <= 3:
                     avg = running / micro
                     history.append({"step": step, "epoch": epoch + 1, "loss": round(avg, 4)})
                     print(f"step {step}/{steps} epoch {epoch+1} loss {avg:.4f} lr {sched.get_last_lr()[0]:.2e} "
@@ -264,6 +269,11 @@ for lang in ("ru", "kk"):
     idx = [i for i, r in enumerate(gpu_rows) if r["language"] == lang]
     GPU_METRICS[f"lang_ok_{lang}"] = sum("lang" not in gpu_found[i] and "json" not in gpu_found[i] for i in idx) / max(1, len(idx))
 print(f"GPU-проверка ({'holdout-темы' if MODE == 'holdout' else 'check.csv'}), {time.time()-t0:.0f} с:", GPU_METRICS)
+with open(WORK / "gpu_answers.jsonl", "w", encoding="utf-8") as f:
+    for r, raw, found in zip(gpu_rows, gpu_raws, gpu_found):
+        f.write(json.dumps({"id": r["id"], "topic": r["topic"], "language": r["language"], "task": r["task"],
+                            "correct_answer": r["correct_answer"], "student_answer": r["student_answer"],
+                            "raw": raw, "problems": found}, ensure_ascii=False) + "\n")
 for r, raw, f in list(zip(gpu_rows, gpu_raws, gpu_found))[:6]:
     print(f"\n[{r['language']}] {r['topic']} | верный {r['correct_answer']} | ученик {r['student_answer']} | проблемы: {f or 'нет'}")
     print(raw[:600])
@@ -282,7 +292,8 @@ tok.padding_side = "right"
 tok.save_pretrained(MERGED)
 src = Path(snapshot_download(MODEL_ID))
 for f in src.iterdir():  # chat_template, preprocessor и прочие не-весовые файлы оригинала
-    if f.is_file() and not f.name.endswith((".safetensors", ".bin")) and not (MERGED / f.name).exists():
+    # веса и их индекс не копируем: у merged свой файл весов, чужой index.json сломает конвертер
+    if f.is_file() and "safetensors" not in f.name and not f.name.endswith(".bin") and not (MERGED / f.name).exists():
         shutil.copy(f, MERGED / f.name)
 print(sorted(p.name for p in MERGED.iterdir()))
 del model, merged
@@ -354,7 +365,7 @@ def cpu_check(path):
     os.environ.update({"TUTOR_BACKEND": "llamacpp", "FEWSHOT_K": "0", "LLAMA_URL": "http://127.0.0.1:8081"})
     tutor = T.Tutor(backend="llamacpp", fewshot_k=0)
     tutor.backend = Recording()
-    lat, first_found, final_found = [], [], []
+    lat, first_found, final_found, answers = [], [], [], []
     for r in cpu_rows:
         n0 = len(tutor.backend.log)
         s = time.perf_counter()
@@ -363,6 +374,12 @@ def cpu_check(path):
         first = tutor.backend.log[n0]["raw"] if len(tutor.backend.log) > n0 else ""
         first_found.append(T.problems(T.parse_answer(first), r))
         final_found.append(T.problems(ans, r))
+        answers.append({"id": r["id"], "topic": r["topic"], "language": r["language"], "task": r["task"],
+                        "correct_answer": r["correct_answer"], "student_answer": r["student_answer"],
+                        "answer": ans.to_dict(), "first_raw": first, "first_problems": first_found[-1],
+                        "latency_s": round(lat[-1], 2)})
+    with open(WORK / f"cpu_answers-{path.stem}.jsonl", "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(a, ensure_ascii=False) + "\n" for a in answers)
     proc.terminate(); proc.wait()
     tg = [x["timings"].get("predicted_per_second") for x in tutor.backend.log if x["timings"].get("predicted_per_second")]
     total_tps = [(x["timings"].get("predicted_n", 0)) / ((x["timings"].get("predicted_ms", 0) + x["timings"].get("prompt_ms", 0)) / 1000)
