@@ -64,8 +64,9 @@ class TutorAnswer:
         return " ".join([self.diagnosis, *self.hint_steps, self.check_question])
 
 
-# Qwen иногда вставляет иероглифы («найди точку交叉»): судья засчитает это как чужой язык
-FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0600-\u06ff]")
+# Qwen иногда вставляет иероглифы, арабицу, тайский или вьетнамские буквы («найди точку交叉», «số»):
+# судья засчитает это как чужой язык
+FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0600-\u06ff\u0e00-\u0e7f\u1ea0-\u1ef9]")
 
 
 def foreign_script(text: str) -> bool:
