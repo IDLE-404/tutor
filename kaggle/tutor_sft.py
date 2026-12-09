@@ -364,7 +364,7 @@ class Recording(T.LlamaCppBackend):
         return self.log[-1]["raw"]
 
 def cpu_check(path):
-    proc = subprocess.Popen(f"LD_LIBRARY_PATH={LIBDIR} CUDA_VISIBLE_DEVICES= {SERVER} -m {path} --host 127.0.0.1 "
+    proc = subprocess.Popen(f"LD_LIBRARY_PATH={LIBDIR} CUDA_VISIBLE_DEVICES= exec {SERVER} -m {path} --host 127.0.0.1 "
                             f"--port 8081 -t {THREADS} -c 4096 -np 1 --log-disable", shell=True)
     t0 = time.time()
     while time.time() - t0 < 120:
@@ -375,6 +375,8 @@ def cpu_check(path):
             pass
         time.sleep(1)
     load_s = time.time() - t0
+    served = requests.get("http://127.0.0.1:8081/v1/models", timeout=5).json()["data"][0]["id"]
+    assert Path(served).name == Path(path).name, f"llama-server отдаёт {served}, а ждали {path}"
     os.environ.update({"TUTOR_BACKEND": "llamacpp", "FEWSHOT_K": "0", "LLAMA_URL": "http://127.0.0.1:8081"})
     tutor = T.Tutor(backend="llamacpp", fewshot_k=0)
     tutor.backend = Recording()
@@ -394,6 +396,7 @@ def cpu_check(path):
     with open(WORK / f"cpu_answers-{path.stem}.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(a, ensure_ascii=False) + "\n" for a in answers)
     proc.terminate(); proc.wait()
+    subprocess.run("pkill -f llama-server; sleep 2", shell=True)  # старый сервер не должен отвечать вместо следующей модели
     tg = [x["timings"].get("predicted_per_second") for x in tutor.backend.log if x["timings"].get("predicted_per_second")]
     total_tps = [(x["timings"].get("predicted_n", 0)) / ((x["timings"].get("predicted_ms", 0) + x["timings"].get("prompt_ms", 0)) / 1000)
                  for x in tutor.backend.log if x["timings"].get("predicted_ms")]

@@ -76,7 +76,7 @@ class Recording(T.LlamaCppBackend):
         return self.log[-1]["raw"]
 
 def run(name, path, fewshot):
-    proc = subprocess.Popen(f"LD_LIBRARY_PATH={LIBDIR} {SERVER} -m {path} --host 127.0.0.1 --port 8081 "
+    proc = subprocess.Popen(f"LD_LIBRARY_PATH={LIBDIR} exec {SERVER} -m {path} --host 127.0.0.1 --port 8081 "
                             f"-t 4 -c 4096 -np 1 --log-disable", shell=True)
     t0 = time.time()
     while time.time() - t0 < 120:
@@ -87,6 +87,8 @@ def run(name, path, fewshot):
             pass
         time.sleep(1)
     load_s = time.time() - t0
+    served = requests.get("http://127.0.0.1:8081/v1/models", timeout=5).json()["data"][0]["id"]
+    assert Path(served).name == Path(path).name, f"llama-server отдаёт {served}, а ждали {path}"
     tutor = T.Tutor(backend="llamacpp", fewshot_k=fewshot)
     tutor.backend = Recording()
     out = []
@@ -102,6 +104,7 @@ def run(name, path, fewshot):
                     "first_raw": first, "first_problems": T.problems(T.parse_answer(first), r),
                     "calls": len(tutor.backend.log) - n0, "latency_s": round(dt, 2)})
     proc.terminate(); proc.wait()
+    subprocess.run("pkill -f llama-server; sleep 2", shell=True)  # старый сервер не должен отвечать вместо следующей модели
     timings = [x["timings"] for x in tutor.backend.log if x["timings"].get("predicted_ms")]
     n = len(out)
     lat = sorted(o["latency_s"] for o in out)
