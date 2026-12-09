@@ -64,6 +64,14 @@ class TutorAnswer:
         return " ".join([self.diagnosis, *self.hint_steps, self.check_question])
 
 
+# Qwen иногда вставляет иероглифы («найди точку交叉»): судья засчитает это как чужой язык
+FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0600-\u06ff]")
+
+
+def foreign_script(text: str) -> bool:
+    return FOREIGN_SCRIPT.search(text) is not None
+
+
 def looks_kazakh(text: str) -> bool:
     """Так язык определяет бенч: казахский ответ обязан содержать казахскую букву, русский — нет."""
     return any(ch in KAZAKH_LETTERS for ch in text.lower())
@@ -175,7 +183,7 @@ def problems(ans: TutorAnswer | None, row: dict) -> list[str]:
     found = []
     if not student_is_right(row) and leaks_answer(ans.text(), row["correct_answer"], row["task"]):
         found.append("leak")
-    if looks_kazakh(ans.text()) != (row["language"] == "kk"):
+    if looks_kazakh(ans.text()) != (row["language"] == "kk") or foreign_script(ans.text()):
         found.append("lang")
     return found
 
@@ -211,7 +219,7 @@ def salvage(ans: TutorAnswer | None, row: dict) -> TutorAnswer:
     want_kk = lang == "kk"
 
     def good(part: str) -> bool:
-        if not part or looks_kazakh(part) != want_kk:
+        if not part or looks_kazakh(part) != want_kk or foreign_script(part):
             return False
         return student_is_right(row) or not leaks_answer(part, row["correct_answer"], row["task"])
 

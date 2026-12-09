@@ -14,28 +14,39 @@
 # `MODE = "holdout"` убирает 5 тем из обучения и меряет качество на них — так видно, как модель ведёт себя на темах, которых не видела.
 
 # %%
-SMOKE = True              # сначала True: весь путь за ~15 мин на крошечном обучении; потом False — настоящая модель
-MODE = "final"            # "final" — модель для сдачи; "holdout" — проверка на невиданных темах
-USE_SYNTH = True          # подмешать data/synthetic/synthetic.csv (25 тем, которых нет в train.csv)
-REPO_URL = "https://github.com/zxaty/zhol-tutor"   # репозиторий команды
-REPO_BRANCH = "main"
-MODEL_ID = "Qwen/Qwen3.5-0.8B"
-LLAMA_TAG = "b13075"      # как в базовом образе организатора: base/Dockerfile
+# Параметры. Любой можно переопределить переменной окружения с тем же именем (так запускаются эксперименты).
+import os
 
-EPOCHS = 2
-LR = 2e-4
-LORA_R, LORA_ALPHA, LORA_DROPOUT = 16, 32, 0.05
-MICRO_BATCH, GRAD_ACCUM = 2, 8   # словарь Qwen ~250k: логиты батча 8 не влезают в T4
+def env(name, default):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return type(default)(raw) if not isinstance(default, (list, bool)) else \
+        (raw.lower() in ("1", "true", "yes") if isinstance(default, bool) else raw.split(","))
+
+SMOKE = env("SMOKE", False)       # True: весь путь за ~15 мин на 64 примерах — проверка, что ячейки проходят
+MODE = env("MODE", "final")       # "final" — модель для сдачи; "holdout" — проверка на невиданных темах
+USE_SYNTH = env("USE_SYNTH", True)  # подмешать data/synthetic/synthetic.csv (25 тем, которых нет в train.csv)
+REPO_URL = env("REPO_URL", "https://github.com/zxaty/zhol-tutor")   # репозиторий команды
+REPO_BRANCH = env("REPO_BRANCH", "main")
+MODEL_ID = "Qwen/Qwen3.5-0.8B"
+LLAMA_TAG = "b13075"              # как в базовом образе организатора: base/Dockerfile
+
+EPOCHS = env("EPOCHS", 2)
+LR = env("LR", 2e-4)
+LORA_R, LORA_ALPHA, LORA_DROPOUT = env("LORA_R", 16), env("LORA_ALPHA", 32), 0.05
+MICRO_BATCH, GRAD_ACCUM = 2, 8    # словарь Qwen ~250k: логиты батча 8 не влезают в T4
 MAX_LEN = 1024
-PRECISION = "fp16"        # T4 не умеет bf16; при NaN ноутбук сам перезапустит обучение в fp32
+PRECISION = "fp16"                # T4 не умеет bf16; при NaN ноутбук сам перезапустит обучение в fp32
 SEED = 42
 
-HOLDOUT_TOPICS = [        # по одной-две темы на предмет, школа и вуз
+HOLDOUT_TOPICS = [                # по одной-две темы на предмет, школа и вуз
     "формула Байеса", "логарифмическое уравнение и ОДЗ", "фотоэффект", "закон Гесса", "маска подсети",
 ]
-N_EVAL_GPU = 64           # сколько записей проверить генерацией на GPU
-QUANTS = ["Q8_0", "Q4_K_M"]
+N_EVAL_GPU = env("N_EVAL_GPU", 64)  # сколько записей проверить генерацией на GPU
+QUANTS = env("QUANTS", ["Q8_0", "Q4_K_M"])
 CPU_EVAL_CSV = "data/check.csv"
+CPU_EVAL_LIMIT = env("CPU_EVAL_LIMIT", 0)  # 0 — все записи
 
 # %%
 import os, subprocess, sys
@@ -332,6 +343,8 @@ THREADS = min(4, os.cpu_count() or 4)
 cpu_rows = read_csv(CPU_EVAL_CSV) if MODE == "final" else eval_rows
 if SMOKE:
     cpu_rows = cpu_rows[:10]
+elif CPU_EVAL_LIMIT:
+    cpu_rows = cpu_rows[:CPU_EVAL_LIMIT]
 
 class Recording(T.LlamaCppBackend):
     """Тот же бэкенд, что в образе, но запоминает сырой ответ и тайминги llama-server."""

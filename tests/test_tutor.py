@@ -78,6 +78,12 @@ class TestTutor(unittest.TestCase):
         self.assertClean(ans, ROW_RU)
         self.assertEqual(ans.diagnosis, GOOD_RU["diagnosis"])
 
+    def test_cjk_is_wrong_language(self):
+        cjk = dict(GOOD_RU, hint_steps=["Найди точку交叉", "Вспомни смысл умножения"])
+        ans, _ = tutor(cjk, cjk).answer(ROW_RU)
+        self.assertClean(ans, ROW_RU)
+        self.assertNotIn("Найди точку交叉", ans.hint_steps)
+
     def test_broken_json_and_errors(self):
         for outs in [("не json", "{\"diagnosis\": "), (RuntimeError("boom"), TimeoutError()), ("{}", "[]")]:
             ans, _ = tutor(*outs).answer(ROW_KK)
