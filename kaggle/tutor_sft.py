@@ -14,6 +14,7 @@
 # `MODE = "holdout"` убирает 5 тем из обучения и меряет качество на них — так видно, как модель ведёт себя на темах, которых не видела.
 
 # %%
+SMOKE = True              # сначала True: весь путь за ~15 мин на крошечном обучении; потом False — настоящая модель
 MODE = "final"            # "final" — модель для сдачи; "holdout" — проверка на невиданных темах
 USE_SYNTH = True          # подмешать data/synthetic/synthetic.csv (25 тем, которых нет в train.csv)
 REPO_URL = "https://github.com/zxaty/zhol-tutor"   # репозиторий команды
@@ -94,6 +95,9 @@ else:
 
 rows = train_rows + synth_rows
 random.shuffle(rows)
+if SMOKE:  # проверка, что каждая ячейка проходит; модель из этого прогона не сдавать
+    rows, eval_rows, EPOCHS, N_EVAL_GPU, QUANTS = rows[:64], eval_rows[:16], 1, 8, ["Q8_0"]
+    print("SMOKE-прогон: 64 примера, 1 эпоха, только Q8_0")
 print(f"MODE={MODE}: обучение {len(rows)} (train {len(train_rows)} + синтетика {len(synth_rows)}), проверка {len(eval_rows)}")
 print("языки:", {l: sum(r['language'] == l for r in rows) for l in ('ru', 'kk')},
       "| верных ответов:", sum(r['is_correct'] == 'true' for r in rows))
@@ -303,7 +307,7 @@ F16 = WORK / "model-f16.gguf"
 sh(f"python {LLAMA}/convert_hf_to_gguf.py {MERGED} --outtype f16 --outfile {F16}")
 GGUF = {}
 for q in QUANTS:
-    out = WORK / f"model-{q}.gguf"
+    out = WORK / (f"SMOKE-model-{q}.gguf" if SMOKE else f"model-{q}.gguf")
     sh(f"LD_LIBRARY_PATH={LIBDIR} {QUANTIZE} {F16} {out} {q}")
     GGUF[q] = out
     print(q, f"{out.stat().st_size / 2**20:.0f} МБ")
@@ -315,6 +319,8 @@ import requests, statistics, hashlib
 
 THREADS = min(4, os.cpu_count() or 4)
 cpu_rows = read_csv(CPU_EVAL_CSV) if MODE == "final" else eval_rows
+if SMOKE:
+    cpu_rows = cpu_rows[:10]
 
 class Recording(T.LlamaCppBackend):
     """Тот же бэкенд, что в образе, но запоминает сырой ответ и тайминги llama-server."""
@@ -384,7 +390,7 @@ for q, path in GGUF.items():
 
 # %%
 summary = {
-    "mode": MODE, "commit": COMMIT, "model_id": MODEL_ID, "llama_tag": LLAMA_TAG,
+    "smoke": SMOKE, "mode": MODE, "commit": COMMIT, "model_id": MODEL_ID, "llama_tag": LLAMA_TAG,
     "train_records": len(rows), "synthetic_records": len(synth_rows), "holdout_topics": HOLDOUT_TOPICS if MODE == "holdout" else [],
     "hparams": {"epochs": EPOCHS, "lr": LR, "lora_r": LORA_R, "lora_alpha": LORA_ALPHA, "lora_dropout": LORA_DROPOUT,
                 "batch": MICRO_BATCH * GRAD_ACCUM, "max_len": MAX_LEN, "precision": PRECISION, "lora_layers": LORA_NAMES},
