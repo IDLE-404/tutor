@@ -1,0 +1,42 @@
+.footer {
+  max-width: calc(var(--page) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 80px var(--gutter) 40px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid #eceae6;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+
+  a {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-fog);
+    transition: color 0.2s ease;
+
+    &:hover {
+      color: var(--color-ink);
+    }
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 20px;
+  font-size: 11px;
+  color: var(--color-pewter);
+}

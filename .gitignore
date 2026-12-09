@@ -6,3 +6,7 @@ models/*
 !models/.gitkeep
 *.gguf
 *.safetensors
+node_modules/
+web/dist/
+*.log
+*.db

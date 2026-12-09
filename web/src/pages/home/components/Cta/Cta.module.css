@@ -1,0 +1,70 @@
+.cta {
+  --f: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 92vh;
+  margin: 0 var(--gutter);
+  padding: 80px clamp(24px, 6vw, 96px);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--color-sand);
+}
+
+.bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(calc(1.18 - var(--f) * 0.18));
+}
+
+/* нить повторяет изгиб дороги и прорисовывается вместе со скроллом */
+.thread {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+
+  path {
+    fill: none;
+    stroke: var(--color-thread);
+    stroke-width: 2;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - min(1, var(--f) * 1.6));
+    opacity: 0.85;
+  }
+}
+
+.inner {
+  max-width: 560px;
+
+  h2 {
+    font-size: clamp(40px, 6vw, 72px);
+  }
+
+  p {
+    margin: 20px 0 32px;
+    max-width: 440px;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--color-slate);
+  }
+}
+
+@media (max-width: 720px) {
+  .thread {
+    display: none;
+  }
+
+  .cta {
+    min-height: 80vh;
+    align-items: flex-start;
+  }
+}
