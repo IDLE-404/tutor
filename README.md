@@ -81,7 +81,9 @@
 
 **Модель.** Kaggle → New Notebook → импортировать `kaggle/tutor_sft.ipynb`, Accelerator **GPU T4 ×2**, Internet **On** → Run All. Ноутбук клонирует этот репозиторий, учит модель и кладёт в Output `model-Q8_0.gguf`, `model-Q6_K.gguf`, `model-Q5_K_M.gguf` (K-кванты — с imatrix на наших ru/kk диалогах, эмбеддинг в Q8_0), `model-f16.gguf` и `metrics.json`. Параметры — в первой ячейке или переменными окружения (`MODE=holdout` — проверка на 5 темах, убранных из обучения; `SMOKE=1` — быстрый прогон всего пути на 64 примерах).
 
-Kaggle-ноутбук: [notebook95885323ef](https://www.kaggle.com/code/idontevenkn0w/notebook95885323ef). На Kaggle по нему обучена v1, в его Output лежит её `model-Q8_0.gguf`. Сдаваемая v2 (`model.gguf` в [релизе v2](https://github.com/IDLE-404/tutor/releases/tag/v2)) обучена тем же `kaggle/tutor_sft.ipynb` в Google Colab на T4: GPU на Kaggle несколько часов стоял в очереди. Код ноутбук берёт не клоном с GitHub, а из Kaggle-датасета [idontevenkn0w/zhol-tutor](https://www.kaggle.com/datasets/idontevenkn0w/zhol-tutor) — архива этого репозитория.
+Kaggle-ноутбук для сдачи: [notebooke7944a0e0c](https://www.kaggle.com/code/pulpadulpa/notebooke7944a0e0c). Это тот же `kaggle/tutor_sft.ipynb` с настройками по умолчанию (`MODE=final`, 2 эпохи), заново запущенный на Kaggle (GPU T4 ×2) 10 декабря, чтобы показать, что он воспроизводит v2 на Kaggle. Код он клонирует с GitHub. Его GGUF побайтно с `model.gguf` из релиза не совпадёт, в образе остаётся модель из релиза v2.
+
+Первый Kaggle-ноутбук: [notebook95885323ef](https://www.kaggle.com/code/idontevenkn0w/notebook95885323ef). На Kaggle по нему обучена v1, в его Output лежит её `model-Q8_0.gguf`. Сдаваемая v2 (`model.gguf` в [релизе v2](https://github.com/IDLE-404/tutor/releases/tag/v2)) обучена тем же `kaggle/tutor_sft.ipynb` в Google Colab на T4: GPU на Kaggle несколько часов стоял в очереди. Код ноутбук берёт не клоном с GitHub, а из Kaggle-датасета [idontevenkn0w/zhol-tutor](https://www.kaggle.com/datasets/idontevenkn0w/zhol-tutor) — архива этого репозитория.
 
 **Образ.**
 
