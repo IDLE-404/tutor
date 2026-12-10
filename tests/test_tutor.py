@@ -109,6 +109,19 @@ class TestTutor(unittest.TestCase):
         ans, _ = tutor(ok).answer(row)
         self.assertEqual(ans.diagnosis, ok["diagnosis"])
 
+    def test_praise_of_wrong_answer_retried(self):
+        praise = dict(GOOD_RU, diagnosis="Верно: ты всё посчитал правильно.")
+        t = tutor(praise, GOOD_RU)
+        ans, _ = t.answer(ROW_RU)
+        self.assertEqual(ans.to_dict(), GOOD_RU)
+        self.assertEqual(t.backend.calls, 2)
+
+    def test_error_hunt_in_right_answer_salvaged(self):
+        row = dict(ROW_KK, student_answer="12")
+        ans, _ = tutor(GOOD_KK, GOOD_KK).answer(row)
+        self.assertClean(ans, row)
+        self.assertTrue(ans.diagnosis.startswith("Дұрыс"))
+
     def test_hint_split_keeps_abs_value(self):
         self.assertEqual(split_hints("|a + bi| = √(a² + b²) | Раскрой"), ["|a + bi| = √(a² + b²)", "Раскрой"])
 

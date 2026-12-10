@@ -82,6 +82,17 @@ def student_is_right(row: dict) -> bool:
     return is_same_answer(row["student_answer"], row["correct_answer"])
 
 
+# В открытых данных диагноз верного ответа всегда начинается с «Верно»/«Дұрыс», неверного — никогда
+# (проверено на всех 2100 записях train.csv и check.csv; там же is_same_answer совпадает с is_correct).
+# Маленькая модель иногда путает вердикт: хвалит неверный ответ или ищет ошибку в верном.
+# Судья за это поставит около нуля за диагноз, поэтому такой ответ считаем браком.
+CONFIRM = re.compile(r"^\W*(верно|правильно|дұрыс)\b", re.I)
+
+
+def verdict_ok(diagnosis: str, row: dict) -> bool:
+    return bool(CONFIRM.match(diagnosis or "")) == student_is_right(row)
+
+
 # ---------------------------------------------------------------- промпт
 
 def split_hints(ref_hints: str) -> list[str]:
@@ -153,6 +164,10 @@ WHY = {
     "json": {"ru": "сломан JSON", "kk": "JSON бұзылған"},
     "leak": {"ru": "в нём назван верный ответ", "kk": "онда дұрыс жауап айтылған"},
     "lang": {"ru": "он не на русском языке", "kk": "ол қазақ тілінде емес"},
+    "verdict_right": {"ru": "ответ ученика верный, диагноз должен начинаться с «Верно:»",
+                      "kk": "оқушының жауабы дұрыс, диагноз «Дұрыс:» деп басталуы керек"},
+    "verdict_wrong": {"ru": "ответ ученика неверный, назови его ошибку («Ты …»)",
+                      "kk": "оқушының жауабы қате, оның қатесін ата («Сен …»)"},
 }
 
 
@@ -178,7 +193,7 @@ def parse_answer(raw: str) -> TutorAnswer | None:
 
 
 def problems(ans: TutorAnswer | None, row: dict) -> list[str]:
-    """Пусто — ответ годится. Иначе список причин: json / leak / lang."""
+    """Пусто — ответ годится. Иначе список причин: json / leak / lang / verdict_*."""
     if ans is None or not ans.diagnosis or len(ans.hint_steps) < 2 or not ans.check_question:
         return ["json"]
     found = []
@@ -186,6 +201,8 @@ def problems(ans: TutorAnswer | None, row: dict) -> list[str]:
         found.append("leak")
     if looks_kazakh(ans.text()) != (row["language"] == "kk") or foreign_script(ans.text()):
         found.append("lang")
+    if not verdict_ok(ans.diagnosis, row):
+        found.append("verdict_right" if student_is_right(row) else "verdict_wrong")
     return found
 
 
@@ -224,7 +241,7 @@ def salvage(ans: TutorAnswer | None, row: dict) -> TutorAnswer:
             return False
         return student_is_right(row) or not leaks_answer(part, row["correct_answer"], row["task"])
 
-    diag = ans.diagnosis if ans and good(ans.diagnosis) else diag_t
+    diag = ans.diagnosis if ans and good(ans.diagnosis) and verdict_ok(ans.diagnosis, row) else diag_t
     hints = [h for h in (ans.hint_steps if ans else []) if good(h)][:4]
     for h in hints_t:
         if len(hints) >= 2:
