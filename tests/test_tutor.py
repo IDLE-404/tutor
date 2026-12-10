@@ -4,7 +4,7 @@ import json
 import time
 import unittest
 
-from app.tutor import ANSWER_SCHEMA, Tutor, problems, split_hints, training_messages
+from app.tutor import ANSWER_SCHEMA, Tutor, answer_leaks, problems, split_hints, training_messages
 
 ROW_RU = {"id": 1, "subject": "math", "language": "ru", "task": "Найдите 3·4.",
           "correct_answer": "12", "student_answer": "7"}
@@ -133,6 +133,17 @@ class TestTutor(unittest.TestCase):
 
     def test_schema_shape(self):
         self.assertEqual(ANSWER_SCHEMA["properties"]["hint_steps"]["maxItems"], 4)
+
+    def test_strict_leak_abs_of_negative(self):
+        row = {"task": "f(x) = (2x − 4)^4, найдите f′(0).", "correct_answer": "−512", "student_answer": "−256"}
+        self.assertTrue(answer_leaks("По модулю получится 512.", row))
+        self.assertFalse(answer_leaks("У тебя вышло −256: проверь множитель.", row))
+
+    def test_strict_leak_interval_by_parts(self):
+        row = {"task": "Решите неравенство log_0,5(x + 5) > −5.", "correct_answer": "(−4; 28)",
+               "student_answer": "(28; +∞)"}
+        self.assertTrue(answer_leaks("Значит, x от −4 до 28.", row))
+        self.assertFalse(answer_leaks("Правая граница 28 у тебя верная, проверь ОДЗ.", row))
 
 
 if __name__ == "__main__":

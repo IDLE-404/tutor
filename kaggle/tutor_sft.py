@@ -44,7 +44,8 @@ HOLDOUT_TOPICS = [                # по одной-две темы на пре�
     "формула Байеса", "логарифмическое уравнение и ОДЗ", "фотоэффект", "закон Гесса", "маска подсети",
 ]
 N_EVAL_GPU = env("N_EVAL_GPU", 64)  # сколько записей проверить генерацией на GPU
-QUANTS = env("QUANTS", ["Q8_0", "Q4_K_M"])
+QUANTS = env("QUANTS", ["Q8_0", "Q6_K", "Q5_K_M"])  # K-кванты — с imatrix на наших данных
+KEEP_F16 = env("KEEP_F16", True)  # оставить model-f16.gguf в Output (переквантовать без переобучения)
 CPU_EVAL_CSV = "data/check.csv"
 CPU_EVAL_LIMIT = env("CPU_EVAL_LIMIT", 0)  # 0 — все записи
 
@@ -74,12 +75,11 @@ from pathlib import Path
 WORK = Path("/kaggle/working")
 REPO = WORK / "repo"
 if not (REPO / "app" / "tutor.py").exists():
-    # без сети к GitHub можно подключить репозиторий как Kaggle Dataset
-    local = [Path(p).parent.parent for p in glob.glob("/kaggle/input/**/app/tutor.py", recursive=True)]
-    if local:
+    # свежий код с GitHub; без сети — копия репозитория, подключённая как Kaggle Dataset
+    if subprocess.run(f"git clone --depth 1 -b {REPO_BRANCH} {REPO_URL} {REPO}", shell=True).returncode != 0:
+        local = [Path(p).parent.parent for p in glob.glob("/kaggle/input/**/app/tutor.py", recursive=True)]
+        assert local, "нет ни сети к GitHub, ни датасета с репозиторием"
         sh(f"cp -r '{local[0]}' '{REPO}'")
-    else:
-        sh(f"git clone --depth 1 -b {REPO_BRANCH} {REPO_URL} {REPO}")
 os.chdir(REPO)
 sys.path.insert(0, str(REPO))
 COMMIT = subprocess.run("git rev-parse --short HEAD", shell=True, capture_output=True, text=True).stdout.strip() or "dataset"
@@ -327,13 +327,27 @@ LIBDIR = str(SERVER.parent)
 
 F16 = WORK / "model-f16.gguf"
 sh(f"python {LLAMA}/convert_hf_to_gguf.py {MERGED} --outtype f16 --outfile {F16}")
+
+# imatrix: какие веса важнее, считаем на наших же диалогах ru/kk (промпт сервиса + эталонный ответ).
+# K-кванты с imatrix заметно лучше держат казахский, чем «слепые»; эмбеддинги и выходной слой
+# (словарь ~250k — треть весов модели) оставляем в Q8_0: на них держится выбор слов.
+IMATRIX = WORK / "imatrix.gguf"
+if any(q != "Q8_0" for q in QUANTS):
+    calib = WORK / "calib.txt"
+    calib_rows = random.Random(SEED).sample(rows, min(len(rows), 400))
+    calib.write_text("\n\n".join(tok.apply_chat_template(T.training_messages(r), tokenize=False, enable_thinking=False)
+                                 for r in calib_rows), encoding="utf-8")
+    sh(f"LD_LIBRARY_PATH={LIBDIR} CUDA_VISIBLE_DEVICES= {binary('llama-imatrix')} -m {F16} -f {calib} -o {IMATRIX} "
+       f"-c 512 -t {os.cpu_count()} --no-ppl 2>&1 | tail -5")
 GGUF = {}
 for q in QUANTS:
     out = WORK / (f"SMOKE-model-{q}.gguf" if SMOKE else f"model-{q}.gguf")
-    sh(f"LD_LIBRARY_PATH={LIBDIR} {QUANTIZE} {F16} {out} {q}")
+    extra = "" if q == "Q8_0" else f"--imatrix {IMATRIX} --token-embedding-type q8_0 --output-tensor-type q8_0"
+    sh(f"LD_LIBRARY_PATH={LIBDIR} {QUANTIZE} {extra} {F16} {out} {q}")
     GGUF[q] = out
     print(q, f"{out.stat().st_size / 2**20:.0f} МБ")
-F16.unlink()
+if not KEEP_F16:
+    F16.unlink()  # с KEEP_F16 файл остаётся в Output: из него можно переквантовать без переобучения
 
 # %%
 # Проверка на CPU — как в Docker-образе: llama-server + app.tutor.Tutor

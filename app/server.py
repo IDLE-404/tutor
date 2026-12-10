@@ -28,6 +28,5 @@ def health():
 
 @app.post("/tutor")
 def answer(req: TutorRequest):
-    # Tutor.answer всегда возвращает проверенный ответ: при сбое модели — безопасный шаблон
     parsed, _ = tutor.answer(req.model_dump())
     return parsed.to_dict()

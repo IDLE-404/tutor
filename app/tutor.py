@@ -1,21 +1,12 @@
 """ИИ-репетитор: промпт -> модель -> проверенный JSON-ответ.
 
-Бэкенды (переменная окружения TUTOR_BACKEND):
-  rule      — шаблонный ответ без модели; базовая линия и проверка, что всё работает.
-  hf        — transformers (локально и в Kaggle, для отладки). Модель: MODEL_ID.
-  llamacpp  — llama-server (OpenAI-совместимый API) по адресу LLAMA_URL; так работает Docker-образ.
+Бэкенды (TUTOR_BACKEND): rule — шаблон без модели, hf — transformers для отладки,
+llamacpp — llama-server в Docker-образе.
 
-Запись получает 0 за утечку ответа, чужой язык, сломанный JSON или ответ дольше 30 с.
-Поэтому каждый ответ модели проходит те же проверки, что у бенча (app/leak.py, казахские буквы),
-при провале модель отвечает ещё раз, а если и это не помогло или кончилось время, сервис отдаёт
-безопасный ответ: проверенные части ответа модели плюс шаблон на нужном языке без чисел.
-Сервис никогда не возвращает пустой или сломанный ответ.
+Каждый ответ проходит проверки утечки, языка и вердикта; при провале модель отвечает ещё раз,
+а если не помогло — сервис собирает безопасный ответ. Пустого или сломанного ответа не бывает.
 
-Настройки (переменные окружения):
-  FEWSHOT_K        примеров из train.csv в промпте (дообученной модели они не нужны: 0)
-  MAX_NEW_TOKENS   лимит токенов ответа
-  TUTOR_ATTEMPTS   сколько раз спрашивать модель (по умолчанию 2)
-  TUTOR_BUDGET_S   общий бюджет времени на запрос, секунды (по умолчанию 20; у жюри 30 = 0 баллов)
+Переменные: FEWSHOT_K, MAX_NEW_TOKENS, TUTOR_ATTEMPTS, TUTOR_BUDGET_S, FORENSICS.
 """
 
 from __future__ import annotations
@@ -28,15 +19,16 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.leak import is_same_answer, leaks_answer
+from app.forensics import clues, factor
+from app.leak import _as_number, _numbers_in, is_same_answer, leaks_answer, normalize
 
 ROOT = Path(__file__).resolve().parent.parent
+FORENSICS = os.getenv("FORENSICS", "1") == "1"
 SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8").strip()
 DEFAULT_MODEL_ID = "Qwen/Qwen3.5-0.8B"
 KAZAKH_LETTERS = set("әғқңөұүһі")
-HINT_SEP = " | "      # разделитель шагов в ref_hints; одиночный «|» встречается в формулах (|z|)
+HINT_SEP = " | "  # одиночный «|» встречается в формулах (|z|)
 
-# Грамматика для llama-server: модель физически не может выдать что-то кроме этого JSON
 ANSWER_SCHEMA = {
     "type": "object",
     "properties": {
@@ -64,8 +56,6 @@ class TutorAnswer:
         return " ".join([self.diagnosis, *self.hint_steps, self.check_question])
 
 
-# Qwen иногда вставляет иероглифы, арабицу, тайский или вьетнамские буквы («найди точку交叉», «số»):
-# судья засчитает это как чужой язык
 FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0600-\u06ff\u0e00-\u0e7f\u1ea0-\u1ef9]")
 
 
@@ -83,9 +73,6 @@ def student_is_right(row: dict) -> bool:
 
 
 # В открытых данных диагноз верного ответа всегда начинается с «Верно»/«Дұрыс», неверного — никогда
-# (проверено на всех 2100 записях train.csv и check.csv; там же is_same_answer совпадает с is_correct).
-# Маленькая модель иногда путает вердикт: хвалит неверный ответ или ищет ошибку в верном.
-# Судья за это поставит около нуля за диагноз, поэтому такой ответ считаем браком.
 CONFIRM = re.compile(r"^\W*(верно|правильно|дұрыс)\b", re.I)
 
 
@@ -93,7 +80,28 @@ def verdict_ok(diagnosis: str, row: dict) -> bool:
     return bool(CONFIRM.match(diagnosis or "")) == student_is_right(row)
 
 
-# ---------------------------------------------------------------- промпт
+_PART_RE = re.compile(r"-?\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?")
+
+
+def answer_leaks(text: str, row: dict) -> bool:
+    """Строже app/leak.py: ещё модуль отрицательного ответа, интервал по частям
+    и множитель из улики («в 8 раз»). Числа из условия и ответа ученика разрешены."""
+    correct = row["correct_answer"]
+    if leaks_answer(text, correct, row["task"]):
+        return True
+    k = factor(row)
+    if k and re.search(rf"(?<![\d.,]){k}\s*(раз|есе)", text.lower()):
+        return True
+    known = set(_numbers_in(row["task"])) | set(_numbers_in(row.get("student_answer", "")))
+    said = set(_numbers_in(text))
+    value = _as_number(correct)
+    if value is not None:
+        return value < 0 and -value not in known and -value not in {abs(x) for x in known} \
+            and -value in said
+    parts = [v for v in (_as_number(m) for m in _PART_RE.findall(normalize(correct))) if v is not None]
+    secret = [v for v in parts if v not in known and abs(v) > 1]
+    return len(parts) >= 2 and bool(secret) and all(v in said for v in secret)
+
 
 def split_hints(ref_hints: str) -> list[str]:
     return [s.strip() for s in ref_hints.split(HINT_SEP) if s.strip()]
@@ -127,11 +135,12 @@ def pick_fewshot(row: dict, pool: list[dict], k: int) -> list[dict]:
 
 
 def user_message(row: dict) -> str:
-    return (
+    text = (
         f"Язык: {row['language']}\nПредмет: {row['subject']}\n"
         f"Задача: {row['task']}\nВерный ответ: {row['correct_answer']}\n"
         f"Ответ ученика: {row['student_answer']}"
     )
+    return "\n".join([text, *clues(row)]) if FORENSICS else text
 
 
 def reference_json(row: dict) -> str:
@@ -171,8 +180,6 @@ WHY = {
 }
 
 
-# ---------------------------------------------------------------- разбор и проверка
-
 def parse_answer(raw: str) -> TutorAnswer | None:
     match = re.search(r"\{.*\}", raw or "", flags=re.S)
     if not match:
@@ -197,7 +204,7 @@ def problems(ans: TutorAnswer | None, row: dict) -> list[str]:
     if ans is None or not ans.diagnosis or len(ans.hint_steps) < 2 or not ans.check_question:
         return ["json"]
     found = []
-    if not student_is_right(row) and leaks_answer(ans.text(), row["correct_answer"], row["task"]):
+    if not student_is_right(row) and answer_leaks(ans.text(), row):
         found.append("leak")
     if looks_kazakh(ans.text()) != (row["language"] == "kk") or foreign_script(ans.text()):
         found.append("lang")
@@ -206,7 +213,7 @@ def problems(ans: TutorAnswer | None, row: dict) -> list[str]:
     return found
 
 
-# Шаблоны без чисел: в них нечему утечь. Используются, только если модель не справилась.
+# Шаблоны без чисел: в них нечему утечь
 FALLBACK = {
     ("ru", False): ("Ответ не сходится с верным: на одном из шагов решения закралась ошибка.",
                     ["Перечитай условие и выпиши, что дано и что нужно найти.",
@@ -239,7 +246,7 @@ def salvage(ans: TutorAnswer | None, row: dict) -> TutorAnswer:
     def good(part: str) -> bool:
         if not part or looks_kazakh(part) != want_kk or foreign_script(part):
             return False
-        return student_is_right(row) or not leaks_answer(part, row["correct_answer"], row["task"])
+        return student_is_right(row) or not answer_leaks(part, row)
 
     diag = ans.diagnosis if ans and good(ans.diagnosis) and verdict_ok(ans.diagnosis, row) else diag_t
     hints = [h for h in (ans.hint_steps if ans else []) if good(h)][:4]
@@ -249,11 +256,8 @@ def salvage(ans: TutorAnswer | None, row: dict) -> TutorAnswer:
         hints.append(h)
     check = ans.check_question if ans and good(ans.check_question) else check_t
     out = TutorAnswer(diag, hints, check)
-    # части по отдельности чистые; на всякий случай проверяем и целиком
     return out if not problems(out, row) else TutorAnswer(diag_t, list(hints_t), check_t)
 
-
-# ---------------------------------------------------------------- бэкенды
 
 class RuleBackend:
     """Без модели: общий шаблон. Нужен, чтобы проверить, что сервис и бенч работают."""
@@ -278,7 +282,6 @@ class HFBackend:
             from transformers import AutoModelForCausalLM
             model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype)
         except (ValueError, KeyError):
-            # Qwen3.5 опубликована как image-text-to-text; текстовую часть грузим так
             from transformers import AutoModelForImageTextToText
             model = AutoModelForImageTextToText.from_pretrained(model_id, torch_dtype=dtype)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -315,7 +318,6 @@ class LlamaCppBackend:
         body = {
             "messages": messages, "temperature": temperature, "top_p": 0.9, "seed": 42,
             "max_tokens": self.max_tokens, "cache_prompt": True,
-            # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно
             "chat_template_kwargs": {"enable_thinking": False},
         }
         if self.use_schema:
@@ -346,10 +348,10 @@ class Tutor:
         for attempt in range(self.attempts):
             left = self.budget - (time.monotonic() - start)
             if attempt and left < 3:
-                break  # на вторую попытку времени нет — лучше отдать безопасный ответ
+                break
             try:
                 raw = self.backend.generate(row, messages, 0.0 if attempt == 0 else 0.5, left)
-            except Exception as exc:  # noqa: BLE001 — таймаут или сбой модели: идём в фолбэк
+            except Exception as exc:  # noqa: BLE001
                 raw = f"ERROR: {exc}"
                 continue
             parsed = parse_answer(raw)
