@@ -27,7 +27,7 @@ def env(name, default):
 SMOKE = env("SMOKE", False)       # True: весь путь за ~15 мин на 64 примерах — проверка, что ячейки проходят
 MODE = env("MODE", "final")       # "final" — модель для сдачи; "holdout" — проверка на невиданных темах
 USE_SYNTH = env("USE_SYNTH", True)  # подмешать data/synthetic/synthetic.csv (25 тем, которых нет в train.csv)
-REPO_URL = env("REPO_URL", "https://github.com/zxaty/zhol-tutor")   # репозиторий команды
+REPO_URL = env("REPO_URL", "https://github.com/IDLE-404/tutor")   # репозиторий команды
 REPO_BRANCH = env("REPO_BRANCH", "main")
 MODEL_ID = "Qwen/Qwen3.5-0.8B"
 LLAMA_TAG = "b13075"              # как в базовом образе организатора: base/Dockerfile
