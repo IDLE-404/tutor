@@ -46,7 +46,7 @@
 
 **Модель.** Kaggle → New Notebook → импортировать `kaggle/tutor_sft.ipynb`, Accelerator **GPU T4 ×2**, Internet **On** → Run All. Ноутбук клонирует этот репозиторий, учит модель и кладёт в Output `model-Q8_0.gguf`, `model-Q4_K_M.gguf` и `metrics.json`. Параметры — в первой ячейке или переменными окружения (`MODE=holdout` — проверка на 5 темах, убранных из обучения; `SMOKE=1` — быстрый прогон всего пути на 64 примерах).
 
-Kaggle-ноутбук: ссылка будет добавлена после публикации.
+Kaggle-ноутбук, в котором обучена модель из релиза: [notebook95885323ef](https://www.kaggle.com/code/idontevenkn0w/notebook95885323ef). В нём обучение и сборка GGUF; в его Output лежит `model-Q8_0.gguf` (в релизе — `model.gguf`). Код он берёт не клоном с GitHub, а из Kaggle-датасета [idontevenkn0w/zhol-tutor](https://www.kaggle.com/datasets/idontevenkn0w/zhol-tutor) — архива этого репозитория.
 
 **Образ.**
 
