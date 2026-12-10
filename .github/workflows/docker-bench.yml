@@ -1,0 +1,68 @@
+name: Docker bench
+
+# Собирает образ решения так же, как жюри (последний коммит + model.gguf из релиза), запускает его
+# в лимитах ТЗ (4 CPU, 8 ГБ, --read-only, /tmp 512 МБ) и прогоняет бенч шаблона на data/check.csv.
+# BENCH_REPORT.md — в артефактах прогона.
+on:
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: "Ссылка на model.gguf (по умолчанию — из последнего релиза)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Model from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models
+          if [ -n "${{ inputs.model_url }}" ]; then
+            curl -fsSL -o models/model.gguf "${{ inputs.model_url }}"
+          else
+            gh release download --repo "${{ github.repository }}" --pattern model.gguf --dir models
+          fi
+          ls -lh models/model.gguf
+          sha256sum models/model.gguf
+          nproc; lscpu | grep "Model name"
+
+      - name: Build image
+        run: docker build -t ai-tutor:dev .
+
+      - name: Run like the jury
+        run: |
+          docker run -d --name tutor -p 8000:8000 --cpus=4 --memory=8g --memory-swap=8g \
+            --read-only --tmpfs /tmp:size=512m ai-tutor:dev
+          start=$(date +%s)
+          until curl -sf localhost:8000/health > /dev/null; do
+            sleep 1
+            if [ $(( $(date +%s) - start )) -gt 120 ]; then docker logs tutor; exit 1; fi
+          done
+          echo "ready in $(( $(date +%s) - start )) s"
+
+      - name: Bench on data/check.csv
+        run: |
+          pip install -q -r requirements.txt
+          python -m bench.run_bench --url http://localhost:8000 --csv data/check.csv --examples 3
+
+      - name: Container logs
+        if: always()
+        run: docker logs tutor 2>&1 | tail -50
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-report
+          path: |
+            BENCH_REPORT.md
+            reports/
+            bench_results.json
