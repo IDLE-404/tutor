@@ -1,0 +1,172 @@
+{
+ "1": {
+  "A": "off",
+  "B": "full",
+  "C": "verdict"
+ },
+ "3": {
+  "A": "off",
+  "B": "full",
+  "C": "verdict"
+ },
+ "5": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "6": {
+  "A": "off",
+  "B": "full",
+  "C": "verdict"
+ },
+ "7": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "8": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "9": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "10": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "11": {
+  "A": "off",
+  "B": "verdict",
+  "C": "full"
+ },
+ "12": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "13": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "14": {
+  "A": "full",
+  "B": "verdict",
+  "C": "off"
+ },
+ "15": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "16": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "17": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "19": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "21": {
+  "A": "full",
+  "B": "verdict",
+  "C": "off"
+ },
+ "22": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "23": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "24": {
+  "A": "off",
+  "B": "full",
+  "C": "verdict"
+ },
+ "25": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "26": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "27": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "28": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "29": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "30": {
+  "A": "full",
+  "B": "verdict",
+  "C": "off"
+ },
+ "31": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "32": {
+  "A": "verdict",
+  "B": "off",
+  "C": "full"
+ },
+ "33": {
+  "A": "verdict",
+  "B": "full",
+  "C": "off"
+ },
+ "34": {
+  "A": "off",
+  "B": "verdict",
+  "C": "full"
+ },
+ "35": {
+  "A": "full",
+  "B": "verdict",
+  "C": "off"
+ },
+ "37": {
+  "A": "full",
+  "B": "off",
+  "C": "verdict"
+ },
+ "39": {
+  "A": "off",
+  "B": "full",
+  "C": "verdict"
+ },
+ "40": {
+  "A": "off",
+  "B": "verdict",
+  "C": "full"
+ }
+}
