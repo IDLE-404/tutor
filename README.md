@@ -78,7 +78,7 @@ make docker-bench        # в другом терминале
 
 ```bash
 pip install -r requirements.txt
-python -m unittest tests.test_tutor   # 16 случаев: утечка, язык, вердикт, JSON, таймаут, бюджет времени
+python -m unittest tests.test_tutor   # 18 случаев: утечка, язык, вердикт, JSON, таймаут, бюджет времени
 make bench                            # rule-бэкенд
 ```
 
