@@ -2,7 +2,7 @@ name: Docker bench
 
 # Собирает образ решения так же, как жюри (последний коммит + model.gguf из релиза), запускает его
 # в лимитах ТЗ (4 CPU, 8 ГБ, --read-only, /tmp 512 МБ) и прогоняет бенч шаблона на data/check.csv.
-# BENCH_REPORT.md — в артефактах прогона.
+# BENCH_REPORT.md кладётся в артефакты прогона и коммитится в main (если включён commit_report).
 on:
   workflow_dispatch:
     inputs:
@@ -10,9 +10,13 @@ on:
         description: "Ссылка на model.gguf (по умолчанию — из последнего релиза)"
         required: false
         default: ""
+      commit_report:
+        description: "Закоммитить BENCH_REPORT.md в main"
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bench:
@@ -53,6 +57,15 @@ jobs:
         run: |
           pip install -q -r requirements.txt
           python -m bench.run_bench --url http://localhost:8000 --csv data/check.csv --examples 3
+
+      - name: Commit BENCH_REPORT.md
+        if: inputs.commit_report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add BENCH_REPORT.md reports/bench_*.md
+          git commit -m "BENCH_REPORT.md: полный прогон data/check.csv в лимитах жюри" || exit 0
+          git push
 
       - name: Container logs
         if: always()
