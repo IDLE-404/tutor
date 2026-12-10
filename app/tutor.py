@@ -259,6 +259,25 @@ def salvage(ans: TutorAnswer | None, row: dict) -> TutorAnswer:
     return out if not problems(out, row) else TutorAnswer(diag_t, list(hints_t), check_t)
 
 
+def _cap(text: str) -> str:
+    text = " ".join(text.split())
+    return text[:1].upper() + text[1:] if text else text
+
+
+def polish(ans: TutorAnswer) -> TutorAnswer:
+    """Без смены смысла: пробелы, заглавная буква, без повторов шагов, вопрос со знаком «?»."""
+    hints, seen = [], set()
+    for h in map(_cap, ans.hint_steps):
+        key = h.lower().rstrip(".!;")
+        if key and key not in seen:
+            seen.add(key)
+            hints.append(h)
+    question = _cap(ans.check_question).rstrip(".!; ")
+    if question and not question.endswith("?"):
+        question += "?"
+    return TutorAnswer(_cap(ans.diagnosis), hints if len(hints) >= 2 else list(map(_cap, ans.hint_steps)), question)
+
+
 class RuleBackend:
     """Без модели: общий шаблон. Нужен, чтобы проверить, что сервис и бенч работают."""
 
@@ -359,9 +378,9 @@ class Tutor:
             if parsed is not None and len(parsed.hint_steps) > 4:
                 parsed.hint_steps = parsed.hint_steps[:4]
             if not found:
-                return parsed, raw
+                return polish(parsed), raw
             best = parsed if parsed is not None else best
             why = ", ".join(WHY[p][lang] for p in found)
             messages = messages + [{"role": "assistant", "content": raw},
                                    {"role": "user", "content": RETRY_NOTE[lang].format(why=why)}]
-        return salvage(best, row), raw
+        return polish(salvage(best, row)), raw

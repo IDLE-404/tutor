@@ -4,7 +4,7 @@ import json
 import time
 import unittest
 
-from app.tutor import ANSWER_SCHEMA, Tutor, answer_leaks, problems, split_hints, training_messages
+from app.tutor import ANSWER_SCHEMA, Tutor, TutorAnswer, answer_leaks, polish, problems, split_hints, training_messages
 
 ROW_RU = {"id": 1, "subject": "math", "language": "ru", "task": "Найдите 3·4.",
           "correct_answer": "12", "student_answer": "7"}
@@ -144,6 +144,12 @@ class TestTutor(unittest.TestCase):
                "student_answer": "(28; +∞)"}
         self.assertTrue(answer_leaks("Значит, x от −4 до 28.", row))
         self.assertFalse(answer_leaks("Правая граница 28 у тебя верная, проверь ОДЗ.", row))
+
+    def test_polish(self):
+        out = polish(TutorAnswer("ты  сложил.", ["вспомни правило", "Вспомни правило.", "сложи"], "чему равно 3·4."))
+        self.assertEqual(out.diagnosis, "Ты сложил.")
+        self.assertEqual(out.hint_steps, ["Вспомни правило", "Сложи"])
+        self.assertEqual(out.check_question, "Чему равно 3·4?")
 
 
 if __name__ == "__main__":
